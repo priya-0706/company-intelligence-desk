@@ -34,6 +34,7 @@ class CompanyResearch(BaseModel):
     decision_makers: list[Claim] = Field(default_factory=list)
     meeting_questions: list[str] = Field(default_factory=list)
     objections: list[str] = Field(default_factory=list)
+    objection_responses: list[str] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

@@ -2,7 +2,7 @@
 
 from urllib.parse import urlparse
 
-from app.models.schemas import Claim
+from backend.app.models.schemas import Claim
 
 
 class CitationValidator:

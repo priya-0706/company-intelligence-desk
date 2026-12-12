@@ -1,73 +1,134 @@
-# Autonomous Company Research & Qualification Agent
+# Company Intelligence Desk
 
-A beginner-friendly Python and Streamlit application for researching and qualifying companies with citation-aware claims.
+A local-first company research and qualification app. The React frontend lives in
+`frontend/`; the FastAPI service, LangGraph workflow, Python dependencies, and
+tests live in `backend/`. SQLite is the local database default, with PostgreSQL
+available for deployment.
 
-## Features
+## What it does
 
-- Tavily web search and BeautifulSoup retrieval
-- Gemini LLM analysis behind a provider interface
-- Citation validation for every fact
-- SQLite history with SQLAlchemy
-- PDF, CSV, and JSON exports
-- Streamlit dashboard and batch research
-- WhatsApp Cloud API sender with a clearly labelled simulator
-- FastAPI WhatsApp webhook
+- Researches one company or a CSV batch of up to five companies.
+- Uses Gemini Google Search grounding to find web sources, then retrieves those
+  pages before analysis.
+- Runs profile, qualification, and meeting-preparation specialists in parallel
+  with LangGraph; a citation guard checks factual claims against retrieved text.
+- Shows B2B/B2C/Both only when supported by cited evidence; otherwise the result
+  is `Unknown`.
+- Produces three discovery questions and two likely objections with suggested
+  responses.
+- Saves private reports and exports them as PDF, CSV, or JSON.
+- Provides a WhatsApp simulator and optional Meta WhatsApp Cloud API integration.
 
-## Setup
+## Requirements
 
-1. Install Python 3.11 or newer.
-2. Create a virtual environment:
+- Python 3.11 or newer
+- Node.js 20 or newer and npm
+- A Gemini API key for live search and research
+- PostgreSQL is optional; local development uses SQLite
 
-   ```powershell
-   python -m venv venv
-   venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
+## Setup on Windows
 
-3. Copy the environment template:
-
-   ```powershell
-   copy .env.example .env
-   ```
-
-4. Add API keys to `.env` when available.
-
-## Run
+Run these commands from the repository root in PowerShell:
 
 ```powershell
-streamlit run app.py
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r backend\requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Open `http://localhost:8501`.
+Edit `.env` and set `GEMINI_API_KEY`. The default model is
+`gemini-3.5-flash-lite`. The same Gemini key powers analysis and Google Search
+grounding; a Tavily key is not used. Google Search grounding and model calls may
+incur usage charges, so check the current Gemini API pricing and limits.
 
-Optional WhatsApp webhook:
+SQLite needs no database server or password. Set a random
+`JWT_SECRET_KEY` of at least 32 characters for account authentication:
 
 ```powershell
-uvicorn app.api.whatsapp_webhook:app --port 8000
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Tests:
+Keep `.env` private. Do not commit API keys, passwords, or JWT secrets.
+
+## Run the app
+
+Open two PowerShell terminals at the repository root.
+
+**Terminal 1 — backend:**
 
 ```powershell
-pytest
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn backend.app.api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## External API status
+**Terminal 2 — frontend:**
 
-The project does not include API keys. Gemini and Tavily integrations are implemented but require keys and are not tested live. Without keys, unavailable facts are returned as `Not found`.
+```powershell
+cd frontend
+npm install
+npm run dev
+```
 
-WhatsApp uses the simulator unless both the access token and phone number ID are configured. Simulator messages are never reported as sent.
+Open <http://127.0.0.1:5173>. Create an account on the sign-up screen. The
+backend health check is at <http://127.0.0.1:8000/api/health>.
 
-## Requirements checklist
+## WhatsApp setup
 
-| Requirement | Implementation | Tests |
-|---|---|---|
-| Claim schema | `app/models/schemas.py` | `tests/test_models_and_validation.py` |
-| SQLite repository | `app/db/database.py` | `tests/test_batch_and_database.py` |
-| Search, scraping, LLM | `app/services/` | Mocked where external |
-| Citation validation | `app/services/citation_validator.py` | `tests/test_models_and_validation.py` |
-| Research orchestration | `app/agents/` | Batch test |
-| PDF/CSV/JSON exports | `app/exports/report_exports.py` | Add live export test when needed |
-| Streamlit UI | `app.py` | Manual run |
-| Batch limit | `app/agents/batch_agent.py` | `tests/test_batch_and_database.py` |
-| WhatsApp | `app/services/whatsapp.py`, `app/api/whatsapp_webhook.py` | `tests/test_whatsapp.py` |
+WhatsApp is optional. Leave `WHATSAPP_ACCESS_TOKEN` and
+`WHATSAPP_PHONE_NUMBER_ID` blank to use the clearly labelled simulator; it
+does not send messages.
+
+To send real messages, create a Meta developer app, add the WhatsApp product,
+and set:
+
+- `WHATSAPP_ACCESS_TOKEN`: token issued by Meta for the WhatsApp Cloud API.
+- `WHATSAPP_PHONE_NUMBER_ID`: the sender phone-number ID shown in the Meta
+  WhatsApp setup (not the displayed phone number).
+- `WHATSAPP_VERIFY_TOKEN`: a private string you choose and also enter in the
+  webhook configuration.
+- `WHATSAPP_APP_SECRET`: the app secret from Meta App Settings; used to verify
+  webhook signatures.
+
+Never paste these values into chat or commit them. To receive real webhooks,
+Meta needs a publicly reachable HTTPS callback URL; a local-only address such
+as `127.0.0.1` is not reachable by Meta.
+
+## Tests and production build
+
+Run backend tests from the repository root:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pytest backend\tests -q
+```
+
+Build the frontend:
+
+```powershell
+cd frontend
+npm run build
+```
+
+The test suite mocks external providers; it does not spend API quota. To test
+Gemini itself, set `GEMINI_API_KEY` in `.env` and use the app's research flow.
+
+## Project layout
+
+```text
+backend/
+  app/
+    agents/       LangGraph workflow and specialist agents
+    api/          FastAPI routes
+    db/           SQLAlchemy models and repository
+    exports/      PDF, CSV, and JSON exports
+    models/       Research schemas
+    services/     Gemini, Google Search, scraping, citations, WhatsApp
+  tests/
+  config.py
+  requirements.txt
+frontend/
+  src/
+data/             Local SQLite database (ignored by Git)
+.env              Local configuration and secrets (ignored by Git)
+```

@@ -1,5 +1,5 @@
-from app.models.schemas import Claim
-from app.services.citation_validator import CitationValidator
+from backend.app.models.schemas import Claim
+from backend.app.services.citation_validator import CitationValidator
 
 
 def test_unavailable_claim_is_not_found() -> None:

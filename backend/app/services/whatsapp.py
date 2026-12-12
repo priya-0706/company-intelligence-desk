@@ -5,7 +5,7 @@ import hashlib
 
 import requests
 
-from config import SETTINGS
+from backend.config import SETTINGS
 
 
 class WhatsAppSender:

@@ -7,4 +7,18 @@ venv/
 data/*.db
 .streamlit/secrets.toml
 exports/
+frontend/node_modules/
+frontend/dist/
+
+# Local-only instructions and project notes; README remains tracked.
+AGENTS.md
+agents.md
+README_AGENT.md
+AGENT_RULES.md
+PROJECT_SPEC.md
+PLAN.md
+NOTES.md
+TODO.md
+*_NOTES.md
+*_notes.md
 
