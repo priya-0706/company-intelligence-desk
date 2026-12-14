@@ -6,7 +6,7 @@ __pycache__/
 venv/
 data/*.db
 .streamlit/secrets.toml
-exports/
+/exports/
 frontend/node_modules/
 frontend/dist/
 
