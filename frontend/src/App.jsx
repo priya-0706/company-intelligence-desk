@@ -82,8 +82,10 @@ const pageCopy = {
   },
 };
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+
 async function api(path, options = {}, token = "") {
-  const response = await fetch(path, {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
@@ -1212,7 +1214,7 @@ function ExportButtons({ report, token }) {
     setError("");
     try {
       const response = await fetch(
-        `/api/research/${encodeURIComponent(report.id)}/export?format=${format}`,
+        `${API_BASE_URL}/api/research/${encodeURIComponent(report.id)}/export?format=${format}`,
         { headers: { Authorization: `Bearer ${token}` } },
       );
       if (!response.ok) {

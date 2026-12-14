@@ -74,6 +74,50 @@ npm run dev
 Open <http://127.0.0.1:5173>. Create an account on the sign-up screen. The
 backend health check is at <http://127.0.0.1:8000/api/health>.
 
+## Deploy to Railway and Vercel
+
+Deploy the backend and frontend as separate services from the same GitHub
+repository.
+
+### Backend on Railway
+
+1. Create a Railway project and deploy this repository from GitHub. Keep the
+   service root at the repository root; Railway will build the root `Dockerfile`.
+2. Set the health check path to `/api/health`. The Docker image uses Railway's
+   `PORT` variable automatically.
+3. Add a Railway PostgreSQL service. Set the backend's `DATABASE_URL` variable
+   to the PostgreSQL service's `DATABASE_URL` reference. Do not use the default
+   SQLite database for deployment; Railway's local filesystem is not persistent
+   by default.
+4. Add these backend variables in Railway:
+
+   - `GEMINI_API_KEY`
+   - `GEMINI_MODEL` (optional; defaults to `gemini-3.5-flash-lite`)
+   - `TAVILY_API_KEY`
+   - `JWT_SECRET_KEY` (generate a unique random value of at least 32 characters)
+   - `DATABASE_URL` (from the Railway PostgreSQL service)
+   - `CORS_ALLOWED_ORIGINS` (set this after deploying the frontend)
+
+   WhatsApp variables are optional.
+
+### Frontend on Vercel
+
+1. Import the same GitHub repository into Vercel.
+2. Set **Root Directory** to `frontend` and use the Vite preset. The build
+   command is `npm run build`; the output directory is `dist`.
+3. Add the Vercel environment variable `VITE_API_BASE_URL` with the Railway
+   backend's public origin, for example `https://your-service.up.railway.app`.
+   Do not add `/api` at the end.
+4. Deploy the frontend and copy its public origin, for example
+   `https://your-project.vercel.app`.
+5. In Railway, set `CORS_ALLOWED_ORIGINS` to that exact Vercel origin, without a
+   trailing slash, then redeploy the backend.
+
+Verify that `https://your-service.up.railway.app/api/health` returns
+`{"status":"ok"}`. Then open the Vercel site, create an account, and test a
+research request. Keep all API keys and database credentials in Railway
+variables, never in Vercel or committed files.
+
 ## WhatsApp setup
 
 WhatsApp is optional. Leave `WHATSAPP_ACCESS_TOKEN` and
@@ -125,7 +169,7 @@ backend/
     db/           SQLAlchemy models and repository
     exports/      PDF, CSV, and JSON exports
     models/       Research schemas
-    services/     Gemini, Google Search, scraping, citations, WhatsApp
+    services/     Tavily, Gemini, scraping, citations, WhatsApp
   tests/
   config.py
   requirements.txt
