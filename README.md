@@ -8,8 +8,8 @@ available for deployment.
 ## What it does
 
 - Researches one company or a CSV batch of up to five companies.
-- Uses Gemini Google Search grounding to find web sources, then retrieves those
-  pages before analysis.
+- Uses Tavily to find web sources, then retrieves those pages before analysis.
+- Uses Gemini for the profile, qualification, and meeting-preparation analysis.
 - Runs profile, qualification, and meeting-preparation specialists in parallel
   with LangGraph; a citation guard checks factual claims against retrieved text.
 - Shows B2B/B2C/Both only when supported by cited evidence; otherwise the result
@@ -23,7 +23,8 @@ available for deployment.
 
 - Python 3.11 or newer
 - Node.js 20 or newer and npm
-- A Gemini API key for live search and research
+- A Tavily API key for live company search
+- A Gemini API key for research analysis
 - PostgreSQL is optional; local development uses SQLite
 
 ## Setup on Windows
@@ -37,10 +38,10 @@ python -m pip install -r backend\requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Edit `.env` and set `GEMINI_API_KEY`. The default model is
-`gemini-3.5-flash-lite`. The same Gemini key powers analysis and Google Search
-grounding; a Tavily key is not used. Google Search grounding and model calls may
-incur usage charges, so check the current Gemini API pricing and limits.
+Edit `.env` and set both `TAVILY_API_KEY` and `GEMINI_API_KEY`. Tavily searches
+the web for company sources; Gemini (`gemini-3.5-flash-lite` by default)
+analyzes the retrieved evidence. Each provider has separate usage limits and
+pricing.
 
 SQLite needs no database server or password. Set a random
 `JWT_SECRET_KEY` of at least 32 characters for account authentication:
@@ -110,8 +111,9 @@ cd frontend
 npm run build
 ```
 
-The test suite mocks external providers; it does not spend API quota. To test
-Gemini itself, set `GEMINI_API_KEY` in `.env` and use the app's research flow.
+The test suite mocks external providers; it does not spend API quota. To run
+live research, configure both API keys in `.env` and use the app's research
+flow.
 
 ## Project layout
 

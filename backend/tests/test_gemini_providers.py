@@ -1,27 +1,26 @@
 from types import SimpleNamespace
 
+import pytest
+
 from backend.app.services.llm import GeminiProvider
-from backend.app.services.search import GeminiGoogleSearchProvider
+from backend.app.services.search import TavilySearchProvider
 from backend.config import SETTINGS
 
 
-class FakeInteractions:
-    def __init__(self, response) -> None:
-        self.response = response
-        self.calls: list[dict] = []
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        return self.response
-
-
-class FakeClient:
-    def __init__(self, response) -> None:
-        self.interactions = FakeInteractions(response)
-
-
 def test_gemini_analysis_uses_stateless_json_interaction() -> None:
-    client = FakeClient(SimpleNamespace(output_text='{"answer":"hello"}'))
+    class FakeInteractions:
+        def __init__(self) -> None:
+            self.calls: list[dict] = []
+
+        def create(self, **kwargs):
+            self.calls.append(kwargs)
+            return SimpleNamespace(output_text='{"answer":"hello"}')
+
+    class FakeClient:
+        def __init__(self) -> None:
+            self.interactions = FakeInteractions()
+
+    client = FakeClient()
     provider = GeminiProvider(
         api_key="test-key",
         model="gemini-test",
@@ -39,53 +38,40 @@ def test_gemini_analysis_uses_stateless_json_interaction() -> None:
     ]
 
 
-def test_google_search_provider_extracts_unique_http_citations() -> None:
-    text = "Official source and another source."
-    valid_citation = SimpleNamespace(
-        type="url_citation",
-        url="https://example.com/about",
-        title="Example About",
-        start_index=0,
-        end_index=15,
-    )
-    duplicate_citation = SimpleNamespace(
-        type="url_citation",
-        url="https://example.com/about",
-        title="Example About",
-        start_index=0,
-        end_index=15,
-    )
-    invalid_citation = SimpleNamespace(
-        type="url_citation",
-        url="javascript:alert(1)",
-        title="Invalid",
-        start_index=0,
-        end_index=7,
-    )
-    response = SimpleNamespace(
-        steps=[
-            SimpleNamespace(
-                type="model_output",
-                content=[
-                    SimpleNamespace(
-                        type="text",
-                        text=text,
-                        annotations=[
-                            valid_citation,
-                            duplicate_citation,
-                            invalid_citation,
-                        ],
-                    )
-                ],
-            )
-        ]
-    )
-    client = FakeClient(response)
-    provider = GeminiGoogleSearchProvider(
-        api_key="test-key",
-        model="gemini-test",
-        client=client,
-    )
+def test_tavily_search_normalizes_unique_http_results(monkeypatch) -> None:
+    calls = []
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict:
+            return {
+                "results": [
+                    {
+                        "title": "Example About",
+                        "url": "https://example.com/about",
+                        "content": "Company profile",
+                    },
+                    {
+                        "title": "Duplicate",
+                        "url": "https://example.com/about",
+                        "content": "Duplicate result",
+                    },
+                    {
+                        "title": "Invalid",
+                        "url": "javascript:alert(1)",
+                        "content": "Invalid URL",
+                    },
+                ]
+            }
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        return FakeResponse()
+
+    monkeypatch.setattr("backend.app.services.search.requests.post", fake_post)
+    provider = TavilySearchProvider(api_key="test-key")
 
     results = provider.search("company website", max_results=3)
 
@@ -93,15 +79,41 @@ def test_google_search_provider_extracts_unique_http_citations() -> None:
         {
             "title": "Example About",
             "url": "https://example.com/about",
-            "content": "Official source",
+            "content": "Company profile",
         }
     ]
-    assert client.interactions.calls[0]["tools"] == [{"type": "google_search"}]
-    assert client.interactions.calls[0]["store"] is False
+    assert calls == [
+        (
+            "https://api.tavily.com/search",
+            {
+                "json": {
+                    "api_key": "test-key",
+                    "query": "company website",
+                    "max_results": 3,
+                    "search_depth": "basic",
+                },
+                "timeout": 30,
+            },
+        )
+    ]
 
 
-def test_google_search_returns_no_results_without_a_key(monkeypatch) -> None:
-    monkeypatch.setattr(SETTINGS, "gemini_api_key", "")
-    provider = GeminiGoogleSearchProvider(api_key="", model="gemini-test")
+def test_tavily_search_requires_an_api_key(monkeypatch) -> None:
+    monkeypatch.setattr(SETTINGS, "tavily_api_key", "")
+    with pytest.raises(RuntimeError, match="TAVILY_API_KEY"):
+        TavilySearchProvider(api_key="").search("company profile")
 
-    assert provider.search("company profile") == []
+
+def test_tavily_search_surfaces_api_errors_without_leaking_key(monkeypatch) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            raise ValueError("request failed for secret-key")
+
+    monkeypatch.setattr(
+        "backend.app.services.search.requests.post",
+        lambda *args, **kwargs: FakeResponse(),
+    )
+    provider = TavilySearchProvider(api_key="secret-key")
+
+    with pytest.raises(RuntimeError, match=r"\[REDACTED\]"):
+        provider.search("company profile")

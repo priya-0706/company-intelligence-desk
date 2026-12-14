@@ -9,7 +9,7 @@ from backend.app.models.schemas import Claim, CompanyResearch
 from backend.app.services.citation_validator import CitationValidator
 from backend.app.services.llm import GeminiProvider, LLMProvider
 from backend.app.services.scraper import WebScraper
-from backend.app.services.search import GeminiGoogleSearchProvider
+from backend.app.services.search import TavilySearchProvider
 
 
 class SearchClient(Protocol):
@@ -51,7 +51,7 @@ class ResearchOrchestrator:
         qualification_agent: Specialist | None = None,
         meeting_prep_agent: Specialist | None = None,
     ) -> None:
-        self.search = search or GeminiGoogleSearchProvider()
+        self.search = search or TavilySearchProvider()
         self.scraper = scraper or WebScraper()
         self.llm = llm or GeminiProvider()
         self.validator = validator or CitationValidator()

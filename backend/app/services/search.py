@@ -1,9 +1,9 @@
-"""Google Search grounding via the Gemini Interactions API."""
+"""Tavily web search provider."""
 
 from abc import ABC, abstractmethod
 from urllib.parse import urlparse
 
-from google import genai
+import requests
 
 from backend.config import SETTINGS
 
@@ -14,62 +14,63 @@ class SearchProvider(ABC):
         """Return search results with title, url, and content."""
 
 
-class GeminiGoogleSearchProvider(SearchProvider):
-    def __init__(
-        self, api_key: str = "", model: str = "", client=None
-    ) -> None:
-        self.api_key = api_key or SETTINGS.gemini_api_key
-        self.model = model or SETTINGS.gemini_model
-        self.client = client or (
-            genai.Client(api_key=self.api_key) if self.api_key else None
-        )
+class TavilySearchProvider(SearchProvider):
+    endpoint = "https://api.tavily.com/search"
+
+    def __init__(self, api_key: str = "") -> None:
+        self.api_key = api_key or SETTINGS.tavily_api_key
 
     def search(self, query: str, max_results: int = 5) -> list[dict]:
-        if self.client is None:
-            return []
-        try:
-            interaction = self.client.interactions.create(
-                model=self.model,
-                input=(
-                    "Search the web for reliable sources relevant to this query. "
-                    "Use Google Search and cite source URLs in your answer.\n"
-                    f"Query: {query}"
-                ),
-                tools=[{"type": "google_search"}],
-                store=False,
+        if not self.api_key:
+            raise RuntimeError(
+                "Tavily search is not configured. Set TAVILY_API_KEY in .env."
             )
-        except Exception as exc:
+        if not 1 <= max_results <= 20:
+            raise ValueError("Tavily max_results must be between 1 and 20.")
+
+        try:
+            response = requests.post(
+                self.endpoint,
+                json={
+                    "api_key": self.api_key,
+                    "query": query,
+                    "max_results": max_results,
+                    "search_depth": "basic",
+                },
+                timeout=30,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as exc:
             message = str(exc).replace(self.api_key, "[REDACTED]")
-            raise RuntimeError(f"Gemini Google Search failed: {message}") from exc
+            raise RuntimeError(f"Tavily search failed: {message}") from exc
 
         results: list[dict] = []
         seen_urls: set[str] = set()
-        for step in interaction.steps or []:
-            if getattr(step, "type", None) != "model_output":
+        raw_results = payload.get("results") if isinstance(payload, dict) else None
+        if not isinstance(raw_results, list):
+            raise RuntimeError("Tavily search returned an invalid results payload.")
+
+        for item in raw_results:
+            if not isinstance(item, dict):
                 continue
-            for block in getattr(step, "content", None) or []:
-                text = getattr(block, "text", "") or ""
-                for citation in getattr(block, "annotations", None) or []:
-                    if getattr(citation, "type", None) != "url_citation":
-                        continue
-                    url = getattr(citation, "url", "") or ""
-                    parsed = urlparse(url)
-                    if (
-                        parsed.scheme not in {"http", "https"}
-                        or not parsed.netloc
-                        or url in seen_urls
-                    ):
-                        continue
-                    seen_urls.add(url)
-                    start = getattr(citation, "start_index", 0) or 0
-                    end = getattr(citation, "end_index", 0) or 0
-                    results.append(
-                        {
-                            "title": getattr(citation, "title", "") or parsed.netloc,
-                            "url": url,
-                            "content": text[start:end],
-                        }
-                    )
-                    if len(results) >= max_results:
-                        return results
+            url = item.get("url", "")
+            parsed = urlparse(url) if isinstance(url, str) else None
+            if (
+                parsed is None
+                or parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or url in seen_urls
+            ):
+                continue
+            seen_urls.add(url)
+            results.append(
+                {
+                    "title": str(item.get("title") or parsed.netloc),
+                    "url": url,
+                    "content": str(item.get("content") or ""),
+                }
+            )
+            if len(results) >= max_results:
+                break
         return results

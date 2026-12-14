@@ -11,6 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 class Settings(BaseSettings):
     gemini_api_key: str = Field(default="")
     gemini_model: str = Field(default="gemini-3.5-flash-lite")
+    tavily_api_key: str = Field(default="")
     whatsapp_access_token: str = Field(default="")
     whatsapp_phone_number_id: str = Field(default="")
     whatsapp_verify_token: str = Field(default="local-demo-token")
